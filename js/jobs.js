@@ -118,6 +118,42 @@
 
   // ---------- Everything that needs the company's job table ----------
 
+  /*
+   * Who the job advice should plan with. Joins and leaves only reach the saved records through
+   * the Import review (they change pay), but the Pi re-reads Torn's staff list every 15 minutes
+   * as `roster` (tornId -> { name, position, workingStats }). With it, the advice follows Torn:
+   * anyone no longer in the company drops out, someone back after leaving counts again
+   * (`rejoined`), and joiners not imported yet appear as stand-ins (`notImported`, id "torn:<id>").
+   * Saved records are never changed. Staff without a Torn ID, and demo staff, can't be checked
+   * against Torn so they stay as they are. No roster (an old snapshot) -> the saved records.
+   */
+  function lineUpStaff(employees, roster) {
+    const list = (employees || []).filter(Boolean);
+    if (!roster || typeof roster !== 'object') return list.filter((e) => e.status !== 'left');
+    const onTorn = (e) => /^\d+$/.test(String(e.tornId || '')) && !e.isDemo;
+    const inRoster = (id) => Object.prototype.hasOwnProperty.call(roster, id);
+    // Someone with a current record is represented by it, never also by an older "left" one.
+    const current = new Set(list.filter((e) => onTorn(e) && e.status !== 'left').map((e) => String(e.tornId)));
+    const out = [];
+    const seen = new Set();
+    for (const e of list) {
+      if (!onTorn(e)) { if (e.status !== 'left') out.push(e); continue; }
+      const id = String(e.tornId);
+      if (!inRoster(id) || seen.has(id) || (e.status === 'left' && current.has(id))) continue;
+      seen.add(id);
+      // A returner may only have their old "left" record; use it so their history links up.
+      out.push(e.status === 'left' ? { ...e, status: 'active', rejoined: true } : e);
+    }
+    for (const [tornId, t] of Object.entries(roster)) {
+      if (seen.has(tornId) || !t || typeof t !== 'object') continue;
+      out.push({
+        id: `torn:${tornId}`, tornId, name: String(t.name || `Torn ID ${tornId}`).slice(0, 60), position: String(t.position || ''),
+        workingStats: String(t.workingStats || ''), status: 'active', notImported: true,
+      });
+    }
+    return out;
+  }
+
   // Cached per table object so views can call forTable() on every render for free. A saved
   // settings change creates a new object, so a new table is never served stale.
   const cache = new WeakMap();
@@ -376,9 +412,9 @@
 
     return {
       table, hasJobs: JOBS.length > 0, JOBS, STAT_KEYS, DEFAULT_LIMITS: defaultLimits(JOBS), HIRE_ID,
-      parseStats, findJob, shortfall, meets, trainsToMeet, jobFit, rankForJob, cleanLimits, suggestJobs, validChoice, adviseRoles, previewHire,
+      parseStats, findJob, shortfall, meets, trainsToMeet, jobFit, rankForJob, cleanLimits, suggestJobs, validChoice, adviseRoles, previewHire, lineUpStaff,
     };
   }
 
-  return { STAT_KEYS, parseStats, cleanTable, fromTorn, forTable, defaultLimits, shortfall, meets, trainsToMeet };
+  return { STAT_KEYS, parseStats, cleanTable, fromTorn, forTable, defaultLimits, shortfall, meets, trainsToMeet, lineUpStaff };
 });

@@ -13,9 +13,23 @@
   const shortText = (short) => Object.entries(short).map(([k, n]) => `${U.formatNumber(n)} ${k}`).join(' and ');
   const trainsText = (n) => (n == null ? '' : ` (about ${U.formatNumber(n)} train${n === 1 ? '' : 's'})`);
 
+  // Who is in the company on Torn now, from the latest snapshot (the Pi refreshes it every 15
+  // minutes). Job advice follows it, so joins and leaves show before they're imported.
+  const roster = () => (db.settings().tornCompany || {}).roster;
+  const staffNow = () => J().lineUpStaff(db.all('employees'), roster());
+  // Saved as working here, but no longer in the company on Torn (Import marks them as left).
+  const goneFromTorn = (e) => {
+    const r = roster();
+    return !!r && e.status !== 'left' && !e.isDemo && /^\d+$/.test(String(e.tornId || '')) && !Object.prototype.hasOwnProperty.call(r, e.tornId);
+  };
+  // A joiner who isn't imported has no record to link to.
+  const who = (e) => (e.notImported
+    ? `<strong>${esc(e.name)}</strong> <span class="badge badge-blue" title="In your company on Torn, but not in the app yet. Import from Torn to add them and their pay.">Not imported</span>`
+    : ui.employeeLink(e.id));
+
   // Suggestions depend on the whole team (a limited job goes to the strongest), so they're
   // worked out once per render. Staff who have left neither get nor take a job.
-  const suggestions = () => J().suggestJobs(db.all('employees').filter((e) => e.status !== 'left'), db.settings().jobLimits);
+  const suggestions = () => J().suggestJobs(staffNow(), db.settings().jobLimits);
 
   // "Cleaner goes to Strongest1" — why someone isn't suggested a job their stats meet.
   const lostText = (lostTo) => lostTo.map((l) => `${l.job} goes to ${l.takenBy.map((x) => x.name).join(', ')}`).join('; ');
@@ -25,6 +39,7 @@
     const fit = J().jobFit(e);
     if (!fit) return '<span class="muted" title="No working stats yet. Import from Torn to fetch them.">—</span>';
     if (e.status === 'left') return '<span class="muted" title="Has left, so no job is suggested.">—</span>';
+    if (goneFromTorn(e)) return '<span class="badge badge-amber" title="They\'re no longer in your company on Torn, so they\'re left out of the job advice. Import from Torn to mark them as left.">Left on Torn</span>';
     const tag = (tone, text, title) => `<span class="badge badge-${tone}" title="${esc(title)}">${esc(text)}</span>`;
     const sug = sugs.get(e.id) || { job: null, lostTo: [] };
     if (sug.chosen) {
@@ -68,6 +83,7 @@
 
   // '' when there's nothing to choose between (fewer than two jobs met).
   function chosenJobPicker(e, sug) {
+    if (e.notImported) return ''; // no saved record to store the choice on yet
     const fit = J().jobFit(e);
     if (!fit || fit.qualifies.length < 2) return '';
     const chosen = sug.chosen ? sug.job : '';
@@ -121,7 +137,7 @@
     if (!job) { el.querySelector('[data-best]').innerHTML = `<p class="muted">${esc(NO_JOBS_TEXT)}</p>`; return; }
     // Torn jobs need two stats today; reading the keys keeps this right if one ever needs one or three.
     const keys = Object.keys(job.needs);
-    const current = db.snapshot().employees.filter((e) => e.status !== 'left');
+    const current = staffNow();
     const rows = J().rankForJob(current, job.name).map((r, i) => ({ ...r, rank: i + 1 }));
     const sugs = suggestions();
     const limit = (db.settings().jobLimits || {})[job.name];
@@ -132,7 +148,7 @@
       rows,
       columns: [
         { label: '#', align: 'right', render: (r) => r.rank },
-        { label: 'Employee', render: (r) => ui.employeeLink(r.employee.id) },
+        { label: 'Employee', render: (r) => who(r.employee) },
         ...keys.map((k, i) => ({ label: k, align: 'right', render: (r) => (i === 0 ? `<strong>${U.formatNumber(r.stats[k])}</strong>` : U.formatNumber(r.stats[k])) })),
         { label: 'Job now', render: (r) => esc(r.employee.position) },
         { label: 'Suggested job', render: (r) => suggestedCell(r.employee, sugs) },
@@ -147,15 +163,15 @@
   const needsText = (needs) => Object.entries(needs).map(([k, n]) => `${U.formatNumber(n)} ${k}`).join(' / ');
   const people = (list, max) => {
     if (!list.length) return '<span class="muted">—</span>';
-    const shown = list.slice(0, max).map((e) => ui.employeeLink(e.id)).join(', ');
+    const shown = list.slice(0, max).map(who).join(', ');
     return list.length > max ? `${shown} <span class="muted">+${list.length - max} more</span>` : shown;
   };
   // A best-fit name, with how far short they are when the line-up had to fill the place below stats.
   const fitText = (e, jobName) => {
     const stats = J().parseStats(e.workingStats);
     const job = J().findJob(jobName);
-    if (!stats || !job || J().meets(stats, job)) return ui.employeeLink(e.id);
-    return `${ui.employeeLink(e.id)} <span class="small muted">${esc(shortText(J().shortfall(stats, job)))} short</span>`;
+    if (!stats || !job || J().meets(stats, job)) return who(e);
+    return `${who(e)} <span class="small muted">${esc(shortText(J().shortfall(stats, job)))} short</span>`;
   };
   // Strongest first, so a numbered list reads as a ranking: fewest trains to meet the job (0 = meets).
   const byCloseness = (list, jobName) => {
@@ -169,6 +185,16 @@
   };
   const fitList = (list, jobName) => byCloseness(list, jobName).map((e) => fitText(e, jobName)).join('<br>');
 
+  // Says when Torn's staff list differs from the saved records, so the advice and the pay
+  // records can't silently disagree.
+  function rosterNote(staff) {
+    const joined = staff.filter((e) => e.notImported || e.rejoined).length;
+    const left = db.all('employees').filter(goneFromTorn).length;
+    if (!joined && !left) return '';
+    const what = [joined && `${joined} joined`, left && `${left} left`].filter(Boolean).join(' and ');
+    return `<p class="small"><span class="badge badge-amber">Not imported yet</span> Torn shows ${what} since your last import. The advice below already follows Torn. Use Import from Torn to update their pay records.</p>`;
+  }
+
   // "Who are my best N for each job?" answered straight from the line-up, hardest job first.
   function lineUpHtml(advice) {
     const items = advice.roles.filter((r) => r.best.length).map((r) => {
@@ -179,11 +205,11 @@
     if (!items.length) return '';
     return `<h3 class="sub-heading">Best line-up</h3><ul class="advice-list">${items.join('')}</ul>`;
   }
-  const nearText = (c) =>`${ui.employeeLink(c.employee.id)} <span class="small muted">${esc(shortText(c.short))} short${esc(trainsText(c.trains))}</span>`;
+  const nearText = (c) =>`${who(c.employee)} <span class="small muted">${esc(shortText(c.short))} short${esc(trainsText(c.trains))}</span>`;
 
   // The pretend newcomer from the New hire check isn't in the database, so it can't be a link.
   const personLink = (e) => {
-    if (e.id !== J().HIRE_ID) return ui.employeeLink(e.id);
+    if (e.id !== J().HIRE_ID) return who(e);
     // The default name already says "New hire"; only tag a typed-in name.
     return e.name === 'New hire' ? '<strong>New hire</strong>' : `<strong>${esc(e.name)}</strong> <span class="badge badge-blue">New hire</span>`;
   };
@@ -231,11 +257,11 @@
     const stats = Object.fromEntries(J().STAT_KEYS.map((k) => [k, statInput(hireCheck[k])]));
     const bad = J().STAT_KEYS.filter((k) => !Number.isInteger(stats[k]));
     if (bad.length) return `<p class="form-error" role="alert">Enter a whole number for ${bad.join(', ')}.</p>`;
-    const p = J().previewHire(db.all('employees'), db.settings().jobLimits, stats, hireCheck.name);
+    const p = J().previewHire(staffNow(), db.settings().jobLimits, stats, hireCheck.name);
     if (!p) return '<p class="form-error" role="alert">Those stats look wrong. Use whole numbers from 0 up.</p>';
     const name = esc(p.hire.name);
     // from/to are suggestions (without vs with the hire), which can differ from their job on Torn.
-    const move = (c) => `<li>${ui.employeeLink(c.employee.id)} <span class="small muted">(${esc(c.employee.position)} now)</span>: would have been ${c.from ? esc(c.from) : 'without a place'}, now <strong>${c.to ? esc(c.to) : 'no place left'}</strong></li>`;
+    const move = (c) => `<li>${who(c.employee)} <span class="small muted">(${esc(c.employee.position)} now)</span>: would have been ${c.from ? esc(c.from) : 'without a place'}, now <strong>${c.to ? esc(c.to) : 'no place left'}</strong></li>`;
     const parts = [];
     if (p.job) {
       parts.push(`<p><strong>${name}</strong> would go in <strong>${esc(p.job)}</strong>.</p>`);
@@ -256,15 +282,15 @@
   function letGoHtml(p) {
     const tc = db.settings().tornCompany;
     const full = tc && Number.isInteger(tc.employeesHired) && Number.isInteger(tc.employeesCapacity) && tc.employeesHired >= tc.employeesCapacity;
-    const who = p.letGo === p.hire ? `<strong>${esc(p.hire.name)}</strong> (the newcomer)` : (p.letGo ? ui.employeeLink(p.letGo.id) : null);
-    if (!who) return '';
+    const letGoName = p.letGo === p.hire ? `<strong>${esc(p.hire.name)}</strong> (the newcomer)` : (p.letGo ? who(p.letGo) : null);
+    if (!letGoName) return '';
     const why = '<span class="small muted">(Weakest fit = lowest job, then lowest stats for that job. It doesn\'t weigh effectiveness, addiction or activity.)</span>';
     if (p.letGo === p.hire) {
-      return `<p>${full ? `Your company is full (${tc.employeesHired}/${tc.employeesCapacity}). ` : ''}<span class="badge badge-amber">Weakest fit</span> ${who} would be the weakest person on the team, so hiring them won't help much. ${why}</p>`;
+      return `<p>${full ? `Your company is full (${tc.employeesHired}/${tc.employeesCapacity}). ` : ''}<span class="badge badge-amber">Weakest fit</span> ${letGoName} would be the weakest person on the team, so hiring them won't help much. ${why}</p>`;
     }
     return full
-      ? `<p><span class="badge badge-amber">Company full</span> ${tc.employeesHired}/${tc.employeesCapacity} staff. To hire them, someone has to go: the weakest fit would be ${who}. ${why}</p>`
-      : `<p class="small">If your company is full, the weakest fit to replace would be ${who}. ${why}</p>`;
+      ? `<p><span class="badge badge-amber">Company full</span> ${tc.employeesHired}/${tc.employeesCapacity} staff. To hire them, someone has to go: the weakest fit would be ${letGoName}. ${why}</p>`
+      : `<p class="small">If your company is full, the weakest fit to replace would be ${letGoName}. ${why}</p>`;
   }
 
   function bindHireCheck(el) {
@@ -289,14 +315,14 @@
    * Same rules as the Suggested job column (J().adviseRoles builds on suggestJobs).
    */
   function roleAdvisorHtml({ compact = false } = {}) {
-    const staff = db.all('employees');
+    const staff = staffNow();
     if (!J().hasJobs) return `<p class="muted">${esc(NO_JOBS_TEXT)}</p>`;
     const advice = J().adviseRoles(staff, db.settings().jobLimits);
     if (!staff.some((e) => e.status !== 'left' && J().parseStats(e.workingStats))) {
       return '<p class="muted">No working stats yet. Import from Torn to fetch them, then this will show who suits each role.</p>';
     }
-    const caveat = '<p class="small muted">Based on Torn\'s recommended stats and your job limits in Settings, using the latest working stats the app has. A job with a limit is filled to that number: if too few people meet its stats, the closest fill it, marked below stats. Train counts are rough (as if they train in that job). It doesn\'t weigh effectiveness or addiction, and nothing changes on Torn until you move people there.</p>';
-    const moves = lineUpHtml(advice) + `<h3 class="sub-heading">Suggested moves</h3>${movesHtml(advice)}`;
+    const caveat = '<p class="small muted">Based on Torn\'s recommended stats and your job limits in Settings, using who is in your company on Torn and their working stats at the last refresh (every 15 minutes on the Pi). A job with a limit is filled to that number: if too few people meet its stats, the closest fill it, marked below stats. Train counts are rough (as if they train in that job). It doesn\'t weigh effectiveness or addiction, and nothing changes on Torn until you move people there.</p>';
+    const moves = rosterNote(staff) + lineUpHtml(advice) + `<h3 class="sub-heading">Suggested moves</h3>${movesHtml(advice)}`;
     if (compact) return moves + caveat;
     const table = `<h3 class="sub-heading">By role (hardest first)</h3>` + ui.table({
       rows: advice.roles,

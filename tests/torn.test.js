@@ -165,3 +165,12 @@ test('companyTypeUpdate: same type only refreshes the table, leaving your limits
   assert.deepEqual({ typeChanged: u.typeChanged, positions: u.positions, jobLimits: u.jobLimits, clearChosen: u.clearChosen },
     { typeChanged: false, positions: null, jobLimits: null, clearChosen: [] });
 });
+
+test('snapshot keeps who is in the company on Torn now, with stats in the app\'s format', () => {
+  const snap = T.companySnapshot(company(), '2026-10-06T12:00:00Z');
+  assert.deepEqual(snap.roster, {
+    111: { name: 'Alpha', position: 'Cleaner', workingStats: 'MAN 10 / INT 20 / END 30' },
+    222: { name: 'Bravo', position: 'Musician', workingStats: 'MAN 1 / INT 2 / END 3' },
+  });
+  assert.deepEqual(T.companySnapshot(company({ company_employees: {} }), 'x').roster, {}, 'an empty company is an empty list, not "unknown"');
+});

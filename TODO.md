@@ -1,5 +1,18 @@
 # TODO
 
+## Where we left off (29 Nov 2026)
+
+- **Job advice follows who is on Torn now.** Before, the Best line-up only changed after a
+  manual Import, so leavers stayed in and joiners were missing. Now the Pi saves Torn's staff
+  list every 15 minutes and the Role advisor, Best for each job, Suggested job column and New
+  hire check use it. Joiners show as *Not imported*; leavers drop out and show *Left on Torn*
+  in the staff table. Pay records still only change through Import (owner chose this).
+- Tests: 88 pass. Pi and browser roster output compared on the same input: identical.
+  Checked on a local copy of the live data with a fake leaver and joiner. Not checked
+  visually (headless screenshot failed) or at phone width.
+- An old snapshot without a roster falls back to the saved records, so nothing changes
+  until the Pi's first refresh after deploy (within 15 minutes).
+
 ## Where we left off (23 Nov 2026, later)
 
 - **Best line-up** added to the top of the Role advisor (Dashboard and Employees): each job

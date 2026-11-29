@@ -223,6 +223,14 @@ two jobs with the same main requirement, so ties go to the smaller total, then t
     full shows as *No place left · Jobs full*.
   - It uses exactly the same rules as the Suggested job column, so the two never disagree.
     It doesn't weigh effectiveness or addiction.
+  - **Follows who is on Torn now.** The Pi saves Torn's staff list with each 15-minute
+    refresh (`roster` in the company snapshot). The Role advisor, Best for each job, the
+    Suggested job column and the New hire check use it, so someone who leaves drops out and a
+    new joiner appears (tagged *Not imported*) before you import. A note says "Torn shows N
+    joined and N left since your last import". Pay records still only change through Import
+    from Torn. Staff who left on Torn show *Left on Torn* in the Job fit column. Logic:
+    `lineUpStaff` in `js/jobs.js` (unit tested); the roster is built in both `js/torn.js`
+    and `server/server.py`, which must stay in step.
 - **New hire check** panel (Employees page, under the Role advisor): type a newcomer's MAN,
   INT and END (and a name if you like). It works out the job they'd get, who they replace,
   any knock-on moves, and the full move list with them in. If the company is full on Torn

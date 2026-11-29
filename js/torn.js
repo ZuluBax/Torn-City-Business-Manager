@@ -126,8 +126,19 @@
       popularity: d.popularity, efficiency: d.efficiency, environment: d.environment,
       lastActive: lastActiveMap(data.company_employees),
       effectiveness: effectivenessMap(data.company_employees),
+      roster: rosterMap(data.company_employees),
       fetchedAt,
     };
+  }
+
+  // tornId -> { name, position, workingStats }: who is in the company on Torn right now, so the
+  // job advice can follow joins and leaves before they're imported (see jobs.lineUpStaff).
+  function rosterMap(employees) {
+    const out = {};
+    for (const [tornId, t] of Object.entries(employees || {})) {
+      if (t && typeof t === 'object') out[tornId] = { name: String(t.name || ''), position: String(t.position || ''), workingStats: statsText(t) };
+    }
+    return out;
   }
 
   // tornId -> { total, addiction }. Torn omits "addiction" when there is no penalty, so a

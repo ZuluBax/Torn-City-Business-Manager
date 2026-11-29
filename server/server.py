@@ -394,6 +394,12 @@ def stats_map(employees) -> dict:
     return out
 
 
+def roster_map(employees) -> dict:
+    """Mirror of rosterMap() in js/torn.js: tornId -> {name, position, workingStats}."""
+    return {str(torn_id): {"name": str(t.get("name") or ""), "position": str(t.get("position") or ""), "workingStats": stats_text(t)}
+            for torn_id, t in (employees or {}).items() if isinstance(t, dict)}
+
+
 def snapshot_from_torn(data: dict) -> dict:
     """Mirror of companySnapshot() in js/torn.js — keep the two in step."""
     c, d = data["company"], data["company_detailed"]
@@ -408,6 +414,7 @@ def snapshot_from_torn(data: dict) -> dict:
         "efficiency": d.get("efficiency"), "environment": d.get("environment"),
         "lastActive": last_active_map(data.get("company_employees")),
         "effectiveness": effectiveness_map(data.get("company_employees")),
+        "roster": roster_map(data.get("company_employees")),
         "fetchedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
 

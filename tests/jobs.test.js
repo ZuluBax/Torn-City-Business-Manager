@@ -481,3 +481,41 @@ test('Adult Novelties line-up with a team still growing into it (real stats, 23 
   assert.deepEqual(['p1', 'p6'].map((id) => [m.get(id).job, m.get(id).below]), [['Sales Assistant', true], ['Sales Assistant', true]]);
   assert.equal(AN.adviseRoles(team, LINE_UP).stuck.length, 0, 'nobody is left without a place');
 });
+
+test('lineUpStaff follows Torn: leavers drop out, joiners and returners are in', () => {
+  const roster = {
+    1: { name: 'Stays', position: 'Cleaner', workingStats: 'MAN 9 / INT 9 / END 9' },
+    3: { name: 'Newbie', position: 'Cleaner', workingStats: 'MAN 5 / INT 6 / END 7' },
+    4: { name: 'Returner', position: 'Cleaner', workingStats: 'MAN 1 / INT 1 / END 1' },
+  };
+  const staff = [
+    { id: 'a', tornId: '1', name: 'Stays', status: 'active' },
+    { id: 'b', tornId: '2', name: 'Gone on Torn', status: 'active' },
+    { id: 'c', tornId: '4', name: 'Returner', status: 'left' },
+    { id: 'd', tornId: '5', name: 'Left long ago', status: 'left' },
+    { id: 'e', tornId: '', name: 'Hand-added', status: 'active' },
+    { id: 'f', tornId: '9000004', name: 'Demo', status: 'active', isDemo: true },
+  ];
+  const out = J.lineUpStaff(staff, roster);
+  assert.deepEqual(out.map((e) => e.name), ['Stays', 'Returner', 'Hand-added', 'Demo', 'Newbie']);
+  assert.equal(out[0], staff[0], 'unchanged staff are the same records');
+  assert.deepEqual([out[1].id, out[1].status, out[1].rejoined], ['c', 'active', true]);
+  assert.equal(staff[2].status, 'left', 'the saved record is not changed');
+  assert.deepEqual(out[4], { id: 'torn:3', tornId: '3', name: 'Newbie', position: 'Cleaner', workingStats: 'MAN 5 / INT 6 / END 7', status: 'active', notImported: true });
+});
+
+test('lineUpStaff: no roster yet means the app\'s own records; a returner with two records counts once', () => {
+  const staff = [{ id: 'a', tornId: '1', status: 'active' }, { id: 'b', tornId: '2', status: 'left' }];
+  assert.deepEqual(J.lineUpStaff(staff, undefined).map((e) => e.id), ['a']);
+  const twice = [{ id: 'old', tornId: '1', status: 'left' }, { id: 'new', tornId: '1', status: 'active' }];
+  assert.deepEqual(J.lineUpStaff(twice, { 1: { name: 'X' } }).map((e) => e.id), ['new']);
+  assert.deepEqual(J.lineUpStaff([], {}), []);
+});
+
+test('a joiner who is not imported yet takes a place in the line-up', () => {
+  const roster = { 7: { name: 'Strong', position: 'Cleaner', workingStats: 'MAN 99,999 / INT 99,999 / END 99,999' } };
+  const a = J.adviseRoles(J.lineUpStaff([], roster), J.DEFAULT_LIMITS);
+  const placed = a.roles.filter((r) => r.best.some((e) => e.id === 'torn:7'));
+  assert.equal(placed.length, 1);
+  assert.equal(placed[0].job, J.JOBS[J.JOBS.length - 1].name, 'they get the hardest job');
+});
