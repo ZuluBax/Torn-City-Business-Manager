@@ -12,6 +12,10 @@
   visually (headless screenshot failed) or at phone width.
 - An old snapshot without a roster falls back to the saved records, so nothing changes
   until the Pi's first refresh after deploy (within 15 minutes).
+- Deployed 29 Nov. The live Pi saved a roster of 10 straight away and spotted a real
+  change: 1 joined and 1 left on Torn since the last import (run Import from Torn).
+- Gotcha: `deploy/deploy.sh` loses its execute bit through Google Drive sync on Linux; run
+  it as `bash deploy/deploy.sh`.
 
 ## Where we left off (23 Nov 2026, later)
 
