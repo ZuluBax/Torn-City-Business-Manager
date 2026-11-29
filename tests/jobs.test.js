@@ -519,3 +519,14 @@ test('a joiner who is not imported yet takes a place in the line-up', () => {
   assert.equal(placed.length, 1);
   assert.equal(placed[0].job, J.JOBS[J.JOBS.length - 1].name, 'they get the hardest job');
 });
+
+test('closestTo lists everyone below a job\'s stats, fewest trains first (Best for each job shows them)', () => {
+  const cleaner = J.findJob('Cleaner');
+  const staff = [
+    { id: 'far', name: 'Far', workingStats: 'MAN 10 / INT 0 / END 10' },
+    { id: 'meets', name: 'Meets', workingStats: 'MAN 5,000 / INT 0 / END 5,000' },
+    { id: 'near', name: 'Near', workingStats: 'MAN 1,945 / INT 386 / END 2,272' },
+    { id: 'nostats', name: 'No stats', workingStats: '' },
+  ];
+  assert.deepEqual(J.closestTo(staff, cleaner).map((e) => e.id), ['near', 'far']);
+});

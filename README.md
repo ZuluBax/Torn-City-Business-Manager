@@ -209,7 +209,9 @@ two jobs with the same main requirement, so ties go to the smaller total, then t
 - **Job fit** badge: *Right job*, *Move to X*, *Below stats · Suggest X*, or *No open job fits*.
   Hover over it to see why, for example "Cleaner goes to Strongest1".
 - **Best for each job** panel (under the staff table): pick a job to see everyone who meets
-  it, ranked by the main stat, then the second stat.
+  it, ranked by the main stat, then the second stat, followed by everyone else, closest
+  first, tagged *Below stats* with how far short they are. So new staff always show, even
+  before they meet any job.
 - **Role advisor** panel (Employees page, and a short version on the Dashboard): answers "who
   in the business suits which role?" in one place.
   - *Suggested moves*: who should change job (hardest destination first), tagged *Below

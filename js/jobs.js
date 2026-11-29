@@ -412,7 +412,7 @@
 
     return {
       table, hasJobs: JOBS.length > 0, JOBS, STAT_KEYS, DEFAULT_LIMITS: defaultLimits(JOBS), HIRE_ID,
-      parseStats, findJob, shortfall, meets, trainsToMeet, jobFit, rankForJob, cleanLimits, suggestJobs, validChoice, adviseRoles, previewHire, lineUpStaff,
+      parseStats, findJob, shortfall, meets, trainsToMeet, jobFit, rankForJob, cleanLimits, suggestJobs, validChoice, adviseRoles, previewHire, lineUpStaff, closestTo,
     };
   }
 

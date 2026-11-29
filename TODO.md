@@ -14,6 +14,10 @@
   until the Pi's first refresh after deploy (within 15 minutes).
 - Deployed 29 Nov. The live Pi saved a roster of 10 straight away and spotted a real
   change: 1 joined and 1 left on Torn since the last import (run Import from Torn).
+- Follow-up fix (29 Nov): **Best for each job** only listed people who meet a job's stats, so
+  new staff below every job (e.g. a joiner 55 MAN short of Cleaner) never showed. It now
+  lists everyone: those who meet it first, then the rest closest first, tagged *Below stats*
+  with the shortfall. 89 tests pass; checked on a copy of the live data.
 - Gotcha: `deploy/deploy.sh` loses its execute bit through Google Drive sync on Linux; run
   it as `bash deploy/deploy.sh`.
 

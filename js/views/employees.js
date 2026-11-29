@@ -130,7 +130,8 @@
     return `${lines.join('<br>')}<br><span class="small muted">Based on Torn's recommended stats and your job limits in Settings.</span>`;
   }
 
-  // "Best for this job": who meets a job's stats, strongest first. Staff who have left are
+  // "Best for this job": who meets a job's stats, strongest first, then everyone else closest
+  // first, so new staff always show even before they meet any job. Staff who have left are
   // excluded so the list only suggests people you can actually move.
   function renderBestForJob(el) {
     const job = J().findJob(bestFor.job) || J().JOBS[0];
@@ -138,18 +139,23 @@
     // Torn jobs need two stats today; reading the keys keeps this right if one ever needs one or three.
     const keys = Object.keys(job.needs);
     const current = staffNow();
-    const rows = J().rankForJob(current, job.name).map((r, i) => ({ ...r, rank: i + 1 }));
+    const below = J().closestTo(current, job).map((e) => ({ employee: e, stats: J().parseStats(e.workingStats), below: true }));
+    const rows = [...J().rankForJob(current, job.name), ...below].map((r, i) => ({ ...r, rank: i + 1 }));
     const sugs = suggestions();
     const limit = (db.settings().jobLimits || {})[job.name];
     const limitText = limit === 0 ? ' Limit: 0, so nobody is suggested here.' : Number.isInteger(limit) ? ` Limit: ${limit} ${limit === 1 ? 'person' : 'people'}, so only the top ${limit === 1 ? 'one is' : `${limit} are`} suggested here.` : '';
     const needs = `Needs ${keys.map((k) => `${U.formatNumber(job.needs[k])} ${k}`).join(' and ')}.`;
-    el.querySelector('[data-best]').innerHTML = `<p class="small muted">${esc(needs)} Ranked by ${esc(keys.join(', then '))}.${esc(limitText)}</p>` + ui.table({
-      empty: `Nobody meets the ${job.name} stats yet.`,
+    const order = ` Those who meet it are ranked by ${keys.join(', then ')}; everyone else follows, closest first.`;
+    el.querySelector('[data-best]').innerHTML = `<p class="small muted">${esc(needs)}${esc(order)}${esc(limitText)}</p>` + ui.table({
+      empty: 'No current staff with working stats yet. Import from Torn to fetch them.',
       rows,
       columns: [
         { label: '#', align: 'right', render: (r) => r.rank },
         { label: 'Employee', render: (r) => who(r.employee) },
         ...keys.map((k, i) => ({ label: k, align: 'right', render: (r) => (i === 0 ? `<strong>${U.formatNumber(r.stats[k])}</strong>` : U.formatNumber(r.stats[k])) })),
+        { label: 'Meets it?', render: (r) => (r.below
+          ? `<span class="badge badge-amber">Below stats</span> <span class="small muted">${esc(shortText(J().shortfall(r.stats, job)))} short${esc(trainsText(J().trainsToMeet(r.stats, job)))}</span>`
+          : '<span class="badge badge-green">Meets it</span>') },
         { label: 'Job now', render: (r) => esc(r.employee.position) },
         { label: 'Suggested job', render: (r) => suggestedCell(r.employee, sugs) },
         { label: 'Job fit', render: (r) => jobFitBadge(r.employee, sugs) },
