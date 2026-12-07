@@ -41,6 +41,7 @@ esac
 
 echo "Running unit tests…"
 node --test tests/*.test.js >/dev/null || { echo "Unit tests failed — not deploying."; exit 1; }
+python3 -m unittest discover -s tests -p "test_*.py" >/dev/null 2>&1 || { echo "Server tests failed — not deploying."; exit 1; }
 
 echo "Uploading to $PI…"
 remote "mkdir -p $BASE/data $BASE/backups && rm -rf $BASE/app.new && mkdir -p $BASE/app.new"

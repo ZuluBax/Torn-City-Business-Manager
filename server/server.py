@@ -297,6 +297,28 @@ class BadRequest(Exception):
     pass
 
 
+def host_allowed(host_header: str) -> bool:
+    """True for the names this server is really reached by: an IP address, localhost or a
+    .local name. Any other domain means DNS rebinding (an attacker's domain re-pointed at
+    the Pi so a web page can read it). Extra names can be allowed in DMS_ALLOWED_HOSTS."""
+    host = (host_header or "").strip().lower()
+    if host.startswith("["):  # [::1]:8010
+        return host.find("]") > 0
+    name = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+    if not name:
+        return False
+    extra = {h.strip().lower() for h in os.environ.get("DMS_ALLOWED_HOSTS", "").split(",") if h.strip()}
+    if name in extra or name == "localhost" or name.endswith(".local"):
+        return True
+    return bool(re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", name)) or ":" in name  # IPv4 or bare IPv6
+
+
+def same_origin(origin: str, host_header: str) -> bool:
+    """A browser POST carries Origin; it must be this server itself (no login here, so a
+    cross-site form or fetch must never be able to change data)."""
+    return origin.lower() in (f"http://{host_header}".lower(), f"https://{host_header}".lower())
+
+
 def validate_ops(ops):
     if not isinstance(ops, list) or not ops or len(ops) > 5000:
         raise BadRequest("ops must be a non-empty list")
@@ -541,8 +563,29 @@ def make_handler(store: Store, app_dir: Path):
             except json.JSONDecodeError:
                 raise BadRequest("invalid JSON")
 
+        def _refuse_cross_site(self, is_write: bool) -> bool:
+            """Sends 403/415 and returns True when the request must not be served."""
+            host = self.headers.get("Host", "")
+            if not host_allowed(host):
+                log.warning("Refused request for unknown host %r (possible DNS rebinding)", host[:100])
+                self._json(403, {"error": "Unknown host name."})
+                return True
+            if is_write:
+                origin = self.headers.get("Origin")
+                if origin is not None and not same_origin(origin, host):
+                    log.warning("Refused cross-site POST from origin %r", origin[:100])
+                    self._json(403, {"error": "Cross-site request refused."})
+                    return True
+                # Only JSON: browsers can't send it cross-site without a CORS preflight we never allow.
+                if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+                    self._json(415, {"error": "Expected application/json."})
+                    return True
+            return False
+
         def do_GET(self):
             path = self.path.split("?", 1)[0]
+            if self._refuse_cross_site(is_write=False):
+                return
             try:
                 if path == "/api/health":
                     return self._json(200, {"ok": True})
@@ -568,6 +611,8 @@ def make_handler(store: Store, app_dir: Path):
 
         def do_POST(self):
             path = self.path.split("?", 1)[0]
+            if self._refuse_cross_site(is_write=True):
+                return
             try:
                 body = self._body()
                 if path == "/api/commit":

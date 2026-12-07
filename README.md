@@ -44,6 +44,16 @@ node --test tests/*.test.js
 These tests cover the money maths: balances, part payments, refunds, overpayment blocking,
 salary changes, profit and date ranges.
 
+The Pi server has its own tests (standard library only), which check that web pages on other
+sites can't change or read your data through your browser (cross-site posts and DNS rebinding):
+
+```bash
+python3 -m unittest discover -s tests -p "test_*.py"
+```
+
+The server only answers to an IP address, `localhost` or a `.local` name. To use another name,
+set `DMS_ALLOWED_HOSTS=name1,name2` in the service's environment.
+
 ---
 
 ## Running on a Raspberry Pi / home server (always on, shared by every device)

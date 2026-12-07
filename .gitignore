@@ -5,3 +5,5 @@ Torn_key.txt
 deploy/pi.env
 assets/banner.*
 backups/*.db
+
+__pycache__/
