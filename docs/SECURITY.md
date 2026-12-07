@@ -39,3 +39,4 @@ DNS rebinding (**fixed**): a site can re-point its own domain at the Pi so its p
 - `tests/test_server_security.py` (5 tests, standard library): written first and failed against the old server, proving the cross-site POST and rebinding attacks worked; all pass after the fix. `deploy/deploy.sh` now runs them before every deploy.
 - `node --test tests/*.test.js`: 89 passed.
 - Throwaway copy on the Pi (port 8011, copied database): the app loaded the real dashboard in Chromium; same-site reads and posts got through the guard.
+- Deployed 2026-12-07 with deploy/deploy.sh (commit 3a69ca8). Live checks: page and /api/state 200; same-site JSON POST passes the guard; text/plain POST 415; foreign Origin 403; foreign Host 403; both refusals logged as warnings.
