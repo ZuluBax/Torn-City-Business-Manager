@@ -1,5 +1,12 @@
 # TODO
 
+## Where we left off (18 Dec 2026): dead Torn keys (NOT committed or deployed)
+
+- **Why:** Torn's API terms say a key Torn rejects or disables must be removed; repeated requests with a dead key can get the Pi's IP banned. The Pi used to ask Torn again every 15 minutes (about 192 times a day across events and company refresh).
+- **What:** if Torn answers with error 1, 2, 13 or 18, the server forgets the key (`Store.forget_torn_key`), records only the error code in settings (`tornKeyRejected`), and stops asking. This also applies to the manual Import button. Saving a new key clears the note. Settings shows why the key is gone. Other errors (rate limit and so on) keep the key.
+- **Tests:** `tests/test_dead_key.py` (11 tests). Server suite 16 pass, node suite 89 pass. The Settings notice was checked by test of its text only, not looked at in a browser.
+- **To do:** review, commit, then deploy with `./deploy/deploy.sh` only when you say so.
+
 ## Where we left off (29 Nov 2026)
 
 - **Job advice follows who is on Torn now.** Before, the Best line-up only changed after a

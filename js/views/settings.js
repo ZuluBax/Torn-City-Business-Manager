@@ -80,6 +80,7 @@
         <p class="muted small">Used when you press <strong>Import from Torn</strong>. The app reads your company (employees, wages, funds, trains available, company news) and shows you a preview before saving anything. Use a <strong>Limited Access</strong> key. ${onPi
           ? 'The key is kept on the Pi (never sent back to browsers or put in backups). The Pi also refreshes company funds, trains available and staff activity every 15 minutes.'
           : 'The key stays in this browser and is never put in backup files.'}</p>
+        ${s.tornKeyRejected ? `<div class="review-alert" role="alert"><span>Torn rejected your API key (error ${esc(String(s.tornKeyRejected.code))}), so it was removed and the Pi has stopped asking Torn for data. Please add a working key.</span></div>` : ''}
         <form id="torn-form" class="inline-add" novalidate>
           <div class="field"><label class="sr-only" for="torn-key">Torn API key</label>
             <input id="torn-key" name="tornApiKey" type="password" value="${esc(s.tornApiKey || '')}" placeholder="${db.hasTornKey() ? 'Key saved — type a new one to replace it' : '16-character API key'}" maxlength="16" autocomplete="off" spellcheck="false"></div>

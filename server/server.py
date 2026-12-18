@@ -38,6 +38,10 @@ RECORD_STORES = {"employees", "training", "payments", "expenses", "income", "act
 ALL_STORES = RECORD_STORES | {"settings"}
 SETTINGS_ID = "app"
 SECRET_FIELD = "tornApiKey"
+# Torn's API terms: a key Torn rejects or disables must be removed, not sent again (repeated requests
+# with an invalid key can get this IP address banned). 1 empty, 2 incorrect, 13 disabled after the
+# owner was inactive for over 7 days, 18 paused by the owner.
+DEAD_KEY_CODES = frozenset({1, 2, 13, 18})
 MAX_BODY = 20 * 1024 * 1024
 STATIC_ROOTS = {"css", "js", "assets"}
 TORN_URL = "https://api.torn.com/company/?selections=profile,employees,detailed,news&comment=TornCompanyManager&key="
@@ -111,6 +115,8 @@ class Store:
         # The browser never receives the key, so a settings save without it must keep it.
         if keep_secret and SECRET_FIELD not in s and current.get(SECRET_FIELD):
             s[SECRET_FIELD] = current[SECRET_FIELD]
+        if s.get(SECRET_FIELD) and s.get(SECRET_FIELD) != current.get(SECRET_FIELD):
+            s.pop("tornKeyRejected", None)  # a new key: the old rejection no longer applies
         s["key"] = SETTINGS_ID
         self.db.execute("INSERT OR REPLACE INTO records VALUES ('settings', ?, ?)", (SETTINGS_ID, json.dumps(s)))
 
@@ -191,6 +197,19 @@ class Store:
         with self.lock:
             s = self._settings()
             s.update(fields)
+            self.db.execute("BEGIN IMMEDIATE")
+            self._put_settings(s, keep_secret=False)
+            v = self._bump({"settings"})
+            self.db.execute("COMMIT")
+            return v
+
+    def forget_torn_key(self, code: int) -> int:
+        """Remove the saved Torn key and note why, so the screen can say so. Only the Torn error code
+        is kept, never the key."""
+        with self.lock:
+            s = self._settings()
+            s.pop(SECRET_FIELD, None)
+            s["tornKeyRejected"] = {"code": code, "at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
             self.db.execute("BEGIN IMMEDIATE")
             self._put_settings(s, keep_secret=False)
             v = self._bump({"settings"})
@@ -441,6 +460,17 @@ def snapshot_from_torn(data: dict) -> dict:
     }
 
 
+def reject_if_dead_key(store: Store, data) -> bool:
+    """If Torn says the key is wrong, disabled or paused, forget it (Torn's API terms) and return True."""
+    error = data.get("error") if isinstance(data, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
+    if isinstance(code, int) and not isinstance(code, bool) and code in DEAD_KEY_CODES:
+        store.forget_torn_key(code)
+        log.warning("Torn rejected the API key (error code %s): key removed; add a working key in Settings", code)
+        return True
+    return False
+
+
 def is_rate_limited(data=None, exc=None) -> bool:
     """Torn's own "too many requests" (code 5), or a plain HTTP 429 from Cloudflare."""
     if isinstance(exc, TornHTTPError):
@@ -480,8 +510,9 @@ def background_loop(store: Store, backup_dir: Path, stop: threading.Event):
                 try:
                     data = json.loads(fetch_torn(key, TORN_EVENTS_URL))
                     if "error" in data:
-                        limited = is_rate_limited(data)
-                        log.warning("Torn events: API error code %s", data["error"].get("code"))
+                        if not reject_if_dead_key(store, data):
+                            limited = is_rate_limited(data)
+                            log.warning("Torn events: API error code %s", data["error"].get("code"))
                     else:
                         n = store.add_torn_events(data.get("events"))
                         if n:
@@ -504,8 +535,9 @@ def background_loop(store: Store, backup_dir: Path, stop: threading.Event):
                 try:
                     data = json.loads(fetch_torn(key))
                     if "error" in data:
-                        limited = is_rate_limited(data)
-                        log.warning("Torn refresh: API error code %s", data["error"].get("code"))
+                        if not reject_if_dead_key(store, data):
+                            limited = is_rate_limited(data)
+                            log.warning("Torn refresh: API error code %s", data["error"].get("code"))
                     else:
                         snap = snapshot_from_torn(data)
                         store.update_settings_fields({"tornCompany": snap})
@@ -595,7 +627,12 @@ def make_handler(store: Store, app_dir: Path):
                     return self._json(200, store.state())
                 if path in TORN_PROXY:
                     try:
-                        return self._send(200, fetch_torn(store.torn_key(), TORN_PROXY[path]))
+                        raw = fetch_torn(store.torn_key(), TORN_PROXY[path])
+                        try:
+                            reject_if_dead_key(store, json.loads(raw))  # a dead key is removed here too
+                        except ValueError:
+                            pass  # not JSON: pass it on as Torn sent it
+                        return self._send(200, raw)
                     except TornHTTPError as e:
                         log.warning("Torn import: Torn answered HTTP %s", e.status)
                         return self._json(503, {"error": f"Torn refused the request (HTTP {e.status}). Try again in a few minutes."})
